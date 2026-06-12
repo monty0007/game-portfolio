@@ -162,6 +162,37 @@ function Signpost({
   );
 }
 
+/** gentle drive-up ramp onto a raised pavement plot (prevents curb-launch flips).
+ *  Place at the plot edge; local +z points INTO the plot (high side). */
+function CurbRamp({
+  position,
+  rotY = 0,
+  width = 6,
+}: {
+  position: [number, number, number];
+  rotY?: number;
+  width?: number;
+}) {
+  const rise = 0.48; // plot slab height
+  const run = 3.2; // slope length → ~8.5°, all four wheels climb smoothly
+  const hyp = Math.hypot(run, rise);
+  const angle = Math.atan2(rise, run);
+  return (
+    <group position={position} rotation={[0, rotY, 0]}>
+      <RigidBody type="fixed" colliders="cuboid" friction={1.1}>
+        <mesh
+          receiveShadow
+          position={[0, rise / 2, -run / 2]}
+          rotation={[-angle, 0, 0]}
+        >
+          <boxGeometry args={[width, 0.12, hyp]} />
+          <meshStandardMaterial color="#c5cad6" roughness={0.9} />
+        </mesh>
+      </RigidBody>
+    </group>
+  );
+}
+
 /** painted zone pad with a floating label */
 function ZonePad({
   position,
@@ -169,12 +200,14 @@ function ZonePad({
   color,
   zone,
   radius = 4,
+  labelRotY = 0,
 }: {
   position: [number, number, number];
   label: string;
   color: string;
   zone: ZoneId;
   radius?: number;
+  labelRotY?: number;
 }) {
   return (
     <group position={position}>
@@ -182,6 +215,7 @@ function ZonePad({
         <Text
           font={FONT}
           position={[0, 3.4, 0]}
+          rotation={[0, labelRotY, 0]}
           fontSize={1}
           color={color}
           anchorX="center"
@@ -204,12 +238,12 @@ export function Zones() {
   return (
     <>
       {/* ── start plaza: big name + signpost ── */}
-      <Float floatIntensity={0.4} rotationIntensity={0.05} speed={2}>
+      <Float floatIntensity={0.3} rotationIntensity={0.05} speed={2}>
         <Text
           font={FONT}
-          position={[0, 5.6, 8]}
+          position={[0, 3.6, 8]}
           rotation={[0, Math.PI, 0]}
-          fontSize={1.5}
+          fontSize={1.2}
           lineHeight={1.05}
           textAlign="center"
           color={THEME.accent}
@@ -223,9 +257,9 @@ export function Zones() {
       </Float>
       <Text
         font={FONT}
-        position={[0, 3.5, 8]}
+        position={[0, 1.9, 8]}
         rotation={[0, Math.PI, 0]}
-        fontSize={0.62}
+        fontSize={0.55}
         color={THEME.text}
         anchorX="center"
       >
@@ -325,13 +359,17 @@ export function Zones() {
       })}
 
       {/* ── about me (pavement plot beside the main road, near spawn) ── */}
-      <ZonePad position={[16, 0.5, 16]} label="ABOUT ME" color="#00A1FF" zone="about" radius={3} />
+      <ZonePad position={[16, 0.5, 16]} label="ABOUT ME" color="#00A1FF" zone="about" radius={3} labelRotY={Math.PI} />
+      {/* drive-up ramps so the curb doesn't launch/flip the car */}
+      <CurbRamp position={[16, 0, 12]} rotY={0} />
+      <CurbRamp position={[20, 0, 16]} rotY={-Math.PI / 2} />
+      <CurbRamp position={[16, 0, 28]} rotY={Math.PI} />
 
       {/* ── achievements (race-track entrance) ── */}
-      <ZonePad position={[-8, 0, 110]} label="🏆 ACHIEVEMENTS" color="#FFD600" zone="achievements" radius={4} />
+      <ZonePad position={[-8, 0, 110]} label="🏆 ACHIEVEMENTS" color="#FFD600" zone="achievements" radius={4} labelRotY={Math.PI} />
 
       {/* ── blog beach (east shore) ── */}
-      <ZonePad position={[106, 0, 40]} label="BLOG BEACH" color="#F06292" zone="blogs" radius={4.5} />
+      <ZonePad position={[106, 0, 40]} label="BLOG BEACH" color="#F06292" zone="blogs" radius={4.5} labelRotY={-Math.PI / 2} />
 
       {/* ── contact plaza (south, around the fountain) ── */}
       <Text

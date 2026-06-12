@@ -9,6 +9,7 @@ type GameState = {
   activeZone: ZoneId;
   vehicleId: string;
   start: () => void;
+  stop: () => void;
   setZone: (zone: ZoneId) => void;
   clearZone: (zone: ZoneId) => void;
   setVehicle: (id: string) => void;
@@ -19,6 +20,7 @@ export const useGame = create<GameState>((set) => ({
   activeZone: null,
   vehicleId: localStorage.getItem("vehicle") ?? DEFAULT_VEHICLE,
   start: () => set({ started: true }),
+  stop: () => set({ started: false, activeZone: null }),
   setZone: (zone) => set({ activeZone: zone }),
   clearZone: (zone) =>
     set((s) => (s.activeZone === zone ? { activeZone: null } : {})),

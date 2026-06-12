@@ -184,7 +184,7 @@ export function Overlay() {
           <div className="keys">
             <span className="kbd">W A S D</span> drive ·{" "}
             <span className="kbd">SPACE</span> brake ·{" "}
-            <span className="kbd">R</span> reset
+            <span className="kbd">R</span> menu
           </div>
         </div>
       )}
@@ -192,7 +192,7 @@ export function Overlay() {
       {started && (
         <div className="hud">
           <span className="kbd">WASD</span> drive · <span className="kbd">SPACE</span>{" "}
-          brake · <span className="kbd">R</span> reset
+          brake · <span className="kbd">R</span> menu
         </div>
       )}
 

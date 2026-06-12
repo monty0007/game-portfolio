@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useFrame } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import {
   RigidBody,
@@ -58,10 +58,48 @@ export function Car() {
   > | null>(null);
   const wheelRefs = useRef<(THREE.Group | null)[]>([]);
   const spinRefs = useRef<(THREE.Group | null)[]>([]);
-  const { world } = useRapier();
+  const { world, rapier } = useRapier();
+  const gl = useThree((s) => s.gl);
   const smoothedCam = useRef(new THREE.Vector3(0, 6, -12));
   const smoothedTarget = useRef(new THREE.Vector3());
   const flippedFor = useRef(0);
+  // mouse orbit: yaw offset around the car, pitch, zoom distance
+  const orbit = useRef({ yaw: 0, pitch: 0.49, dist: 9.6, dragging: false });
+
+  useEffect(() => {
+    const el = gl.domElement;
+    const o = orbit.current;
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      o.dragging = true;
+      el.setPointerCapture(e.pointerId);
+    };
+    const up = (e: PointerEvent) => {
+      o.dragging = false;
+      if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => {
+      if (!o.dragging) return;
+      o.yaw -= e.movementX * 0.006;
+      o.pitch = THREE.MathUtils.clamp(o.pitch + e.movementY * 0.005, 0.08, 1.25);
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      o.dist = THREE.MathUtils.clamp(o.dist * (1 + e.deltaY * 0.0012), 4, 24);
+    };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("pointermove", move);
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("wheel", wheel);
+    };
+  }, [gl]);
 
   useEffect(() => {
     if (!chassisRef.current) return;
@@ -106,23 +144,24 @@ export function Car() {
     const chassis = chassisRef.current;
     if (!vehicle || !chassis) return;
 
-    // ── reset ──
+    // ── reset: respawn the car and return to the vehicle-select menu ──
     if (input.reset) {
       input.reset = false;
       chassis.setTranslation({ x: SPAWN[0], y: SPAWN[1], z: SPAWN[2] }, true);
       chassis.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
       chassis.setLinvel({ x: 0, y: 0, z: 0 }, true);
       chassis.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      useGame.getState().stop();
     }
 
-    // ── auto-unflip: if the car is on its side/roof for ~4 s, right it ──
+    // ── auto-unflip: if the car is on its side/roof for ~5 s, right it ──
     {
       const r = chassis.rotation();
       _q.set(r.x, r.y, r.z, r.w);
       _up.set(0, 1, 0).applyQuaternion(_q);
-      if (_up.y < 0.35) {
+      if (_up.y < 0.5) {
         flippedFor.current += world.timestep;
-        if (flippedFor.current > 4) {
+        if (flippedFor.current > 5) {
           flippedFor.current = 0;
           const t = chassis.translation();
           _euler.setFromQuaternion(_q, "YXZ");
@@ -199,11 +238,42 @@ export function Car() {
     _back.y = 0;
     _back.normalize();
 
-    _camPos.set(t.x, t.y, t.z).addScaledVector(_back, -8.5); // behind the car
-    _camPos.y = t.y + 4.5;
+    const o = orbit.current;
+    // ease the orbit back behind the car while driving (not while dragging)
+    if (!o.dragging && (input.forward || input.back)) {
+      o.yaw = THREE.MathUtils.lerp(o.yaw, 0, 1 - Math.pow(0.2, delta));
+    }
+    const heading = Math.atan2(_back.x, _back.z) + o.yaw;
+    const hor = o.dist * Math.cos(o.pitch);
+    _camPos.set(
+      t.x - Math.sin(heading) * hor,
+      t.y + o.dist * Math.sin(o.pitch),
+      t.z - Math.cos(heading) * hor
+    );
+
+    // keep the camera out of walls: raycast from the car toward the camera
+    {
+      _camTarget.set(t.x, t.y + 1, t.z);
+      _up.copy(_camPos).sub(_camTarget);
+      const len = _up.length();
+      _up.normalize();
+      const hit = world.castRay(
+        new rapier.Ray(_camTarget, _up),
+        len,
+        true,
+        rapier.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        undefined,
+        chassis
+      );
+      if (hit) {
+        const d = Math.max(hit.timeOfImpact - 0.4, 1.5);
+        _camPos.copy(_camTarget).addScaledVector(_up, d);
+      }
+    }
 
     const lerp = 1 - Math.pow(0.001, delta);
-    smoothedCam.current.lerp(_camPos, lerp * 0.8);
+    smoothedCam.current.lerp(_camPos, o.dragging ? 1 : lerp * 0.8);
     _camTarget.set(t.x, t.y + 1, t.z);
     smoothedTarget.current.lerp(_camTarget, lerp);
 
